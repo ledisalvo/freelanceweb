@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   site.js — i18n, links desde configuración, menú, precios, comparador.
+   site.js — i18n, links desde configuración y menú.
    Sin dependencias. Se ejecuta en el orden: config.js → translations.js → este.
 --------------------------------------------------------------------------- */
 (function () {
@@ -11,16 +11,6 @@
   var DEFAULT_LANG = 'es';
 
   var lang = readLang();
-
-  // Las páginas de casos viven en subcarpetas (/casos/ambar/): <html data-base="../../">
-  // hace que las rutas relativas de config.js sigan funcionando, y
-  // <html data-meta="meta.ambar"> elige su título y descripción.
-  var BASE = document.documentElement.getAttribute('data-base') || '';
-  var META = document.documentElement.getAttribute('data-meta') || 'meta';
-
-  function asset(path) {
-    return /^(https?:)?\/\//.test(path) || path.charAt(0) === '/' ? path : BASE + path;
-  }
 
   function readLang() {
     var stored = null;
@@ -49,8 +39,8 @@
   }
 
   function applyMeta() {
-    var title = t(META + '.title');
-    var desc = t(META + '.description');
+    var title = t('meta.title');
+    var desc = t('meta.description');
 
     document.title = title;
     setMeta('meta[name="description"]', desc);
@@ -78,21 +68,19 @@
       var value = t(el.getAttribute('data-i18n-aria-label'));
       if (value) el.setAttribute('aria-label', value);
     });
+
+    // El botón de mail muestra la dirección: es lo que un reclutador copia.
+    if (!isPending(CFG.email)) {
+      document.querySelectorAll('[data-email]').forEach(function (el) {
+        el.textContent = CFG.email;
+      });
+    }
   }
 
   /* --- Links ------------------------------------------------------------- */
 
-  // `el` es el link que pide la URL: un botón de WhatsApp puede elegir su
-  // propio mensaje precargado con data-wa-msg="<clave de traducción>".
-  function resolve(name, el) {
+  function resolve(name) {
     switch (name) {
-      case 'booking':
-        return CFG.booking;
-      case 'whatsapp':
-        return isPending(CFG.whatsappNumber)
-          ? PENDING
-          : 'https://wa.me/' + CFG.whatsappNumber + '?text=' +
-            encodeURIComponent(t((el && el.getAttribute('data-wa-msg')) || 'contact.wa_message'));
       case 'email':
         return isPending(CFG.email) ? PENDING : 'mailto:' + CFG.email;
       case 'linkedin':
@@ -101,11 +89,8 @@
         return CFG.github;
       case 'festivy':
         return CFG.festivy && CFG.festivy.url;
-      case 'ambar':
-        return CFG.ambar && CFG.ambar.url;
       case 'cv':
-        var cv = (CFG.cv && CFG.cv[lang]) || (CFG.cv && CFG.cv[DEFAULT_LANG]);
-        return isPending(cv) ? cv : asset(cv);
+        return (CFG.cv && CFG.cv[lang]) || (CFG.cv && CFG.cv[DEFAULT_LANG]);
       default:
         return null;
     }
@@ -113,7 +98,7 @@
 
   function applyLinks() {
     document.querySelectorAll('[data-link]').forEach(function (el) {
-      var url = resolve(el.getAttribute('data-link'), el);
+      var url = resolve(el.getAttribute('data-link'));
       var note = el.querySelector('.pending-note');
 
       if (isPending(url)) {
@@ -140,76 +125,10 @@
   /* --- Imágenes desde configuración -------------------------------------- */
 
   function applyImages() {
-    var map = {
-      hero: CFG.heroImage,
-      festivy: CFG.festivy && CFG.festivy.image,
-      ambar_card: CFG.ambar && CFG.ambar.card,
-      ambar_before: CFG.ambar && CFG.ambar.before,
-      ambar_after: CFG.ambar && CFG.ambar.after,
-      ambar_logo: CFG.ambar && CFG.ambar.logo,
-      ambar_label: CFG.ambar && CFG.ambar.label,
-      ambar_campaign: CFG.ambar && CFG.ambar.campaign,
-    };
-
-    Object.keys(map).forEach(function (key) {
-      if (isPending(map[key])) return;
-      document.querySelectorAll('[data-img="' + key + '"]').forEach(function (el) {
-        if (el.getAttribute('src') === asset(map[key])) return;
-        el.setAttribute('src', asset(map[key]));
-        // Los placeholders traen medidas propias; al reemplazarlos dejamos que
-        // el CSS gobierne la proporción.
-        el.removeAttribute('width');
-        el.removeAttribute('height');
-      });
+    if (isPending(CFG.heroImage)) return;
+    document.querySelectorAll('[data-img="hero"]').forEach(function (el) {
+      if (el.getAttribute('src') !== CFG.heroImage) el.setAttribute('src', CFG.heroImage);
     });
-  }
-
-  /* --- Precios de "Lanzá tu marca" -------------------------------------- */
-  // Sin precio cargado (PENDIENTE), la tarjeta dice "A consultar" y esconde
-  // el "Desde" y el mantenimiento mensual.
-
-  function applyPrices() {
-    var pricing = CFG.pricing || {};
-    document.querySelectorAll('[data-price]').forEach(function (el) {
-      var value = pricing[el.getAttribute('data-price')];
-      var ask = isPending(value);
-      el.classList.toggle('is-ask', ask);
-
-      var amount = el.querySelector('.plan__amount');
-      if (amount) amount.textContent = ask ? t('brand.price_ask') : value;
-
-      var monthly = el.querySelector('[data-price-monthly]');
-      if (monthly) {
-        var monthlyValue = pricing[monthly.getAttribute('data-price-monthly')];
-        monthly.hidden = ask || isPending(monthlyValue);
-        if (!monthly.hidden) monthly.textContent = t('brand.monthly').replace('{price}', monthlyValue);
-      }
-    });
-  }
-
-  /* --- Comparador antes / después ---------------------------------------- */
-  // El <input type="range"> es el control real (teclado, lector de pantalla);
-  // su valor mueve --pos, que recorta la foto del después y ubica la línea.
-
-  var compares = [];
-
-  function syncCompare(box) {
-    var input = box.querySelector('input[type="range"]');
-    box.style.setProperty('--pos', input.value + '%');
-    input.setAttribute('aria-valuetext', t('ambar.compare_value').replace('{n}', input.value));
-  }
-
-  document.querySelectorAll('[data-compare]').forEach(function (box) {
-    var input = box.querySelector('input[type="range"]');
-    if (!input) return;
-    compares.push(box);
-    input.addEventListener('input', function () {
-      syncCompare(box);
-    });
-  });
-
-  function applyCompares() {
-    compares.forEach(syncCompare);
   }
 
   /* --- Switch de idioma -------------------------------------------------- */
@@ -228,8 +147,6 @@
     applyText();
     applyLinks();
     applyImages();
-    applyPrices();
-    applyCompares();
     applyLangButtons();
     syncToggleLabel();
   }
@@ -286,80 +203,6 @@
     var btn = event.target.closest('.lang-btn');
     if (btn) setLang(btn.getAttribute('data-lang'));
   });
-
-  /* --- Agenda: modal de Cal.com ------------------------------------------ */
-  // El botón es un link común a cal.com. El script de Cal se carga recién
-  // cuando la sección de contacto se acerca al viewport (no pesa en la carga
-  // inicial); una vez listo, el click abre el modal en vez de otra pestaña.
-
-  var CAL_NS = 'booking';
-  var calLink = /^https:\/\/cal\.com\//.test(CFG.booking || '')
-    ? CFG.booking.replace(/^https:\/\/cal\.com\//, '').replace(/\/$/, '')
-    : null;
-  var calReady = false;
-
-  function loadCal() {
-    if (window.Cal) return;
-    // Snippet oficial de embed de Cal.com.
-    (function (C, A, L) {
-      var p = function (a, ar) { a.q.push(ar); };
-      var d = C.document;
-      C.Cal = C.Cal || function () {
-        var cal = C.Cal;
-        var ar = arguments;
-        if (!cal.loaded) {
-          cal.ns = {};
-          cal.q = cal.q || [];
-          var s = d.createElement('script');
-          s.src = A;
-          s.async = true;
-          s.onload = function () { calReady = true; };
-          d.head.appendChild(s);
-          cal.loaded = true;
-        }
-        if (ar[0] === L) {
-          var api = function () { p(api, arguments); };
-          var namespace = ar[1];
-          api.q = api.q || [];
-          if (typeof namespace === 'string') {
-            cal.ns[namespace] = cal.ns[namespace] || api;
-            p(cal.ns[namespace], ar);
-            p(cal, ['initNamespace', namespace]);
-          } else p(cal, ar);
-          return;
-        }
-        p(cal, ar);
-      };
-    })(window, 'https://app.cal.com/embed/embed.js', 'init');
-
-    window.Cal('init', CAL_NS, { origin: 'https://app.cal.com' });
-    window.Cal.ns[CAL_NS]('ui', {
-      theme: 'light',
-      cssVarsPerTheme: { light: { 'cal-brand': '#2A4A7F' } },
-      layout: 'month_view',
-    });
-  }
-
-  if (calLink) {
-    var contact = document.getElementById('contacto');
-    if (contact && 'IntersectionObserver' in window) {
-      var io = new IntersectionObserver(function (entries) {
-        if (entries.some(function (e) { return e.isIntersecting; })) {
-          io.disconnect();
-          loadCal();
-        }
-      }, { rootMargin: '600px 0px' });
-      io.observe(contact);
-    }
-
-    document.addEventListener('click', function (event) {
-      var el = event.target.closest('[data-link="booking"]');
-      // Sin script listo (bloqueado, offline, todavía cargando): link normal.
-      if (!el || !calReady || !window.Cal || !window.Cal.ns[CAL_NS]) return;
-      event.preventDefault();
-      window.Cal.ns[CAL_NS]('modal', { calLink: calLink, config: { layout: 'month_view' } });
-    });
-  }
 
   /* --- Único momento de animación: entrada del hero ---------------------- */
 
